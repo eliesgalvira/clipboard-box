@@ -5,7 +5,7 @@ import { useRef } from "preact/hooks"
 import { ClipboardBoxApp } from "@/features/clipboard-box"
 
 import { api } from "../convex/_generated/api"
-import "./tw.css"
+import "./tailwind.css"
 
 const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL)
 const ConvexProviderAny: any = ConvexProvider
