@@ -1,10 +1,17 @@
-import { Effect, Layer, ServiceMap } from "effect"
+import { Data, Effect, Layer, ServiceMap } from "effect"
 
 import {
   normalizeClipboardText,
   normalizeOptionalPassword,
   normalizePassword,
 } from "./model"
+
+export class ClipboardPersistenceError extends Data.TaggedError(
+  "ClipboardPersistenceError",
+)<{
+  readonly operation: "load" | "save" | "ensurePassword"
+  readonly cause: unknown
+}> {}
 
 export interface ClipboardPersistencePorts {
   readonly load: (password: string | null) => Promise<string>
@@ -26,12 +33,16 @@ export interface ClipboardWorkspacePorts
 export class ClipboardPersistence extends ServiceMap.Service<
   ClipboardPersistence,
   {
-    readonly load: (password: string | null) => Effect.Effect<string>
+    readonly load: (
+      password: string | null,
+    ) => Effect.Effect<string, ClipboardPersistenceError>
     readonly save: (input: {
       readonly password: string | null
       readonly text: string
-    }) => Effect.Effect<void>
-    readonly ensurePassword: (password: string) => Effect.Effect<void>
+    }) => Effect.Effect<void, ClipboardPersistenceError>
+    readonly ensurePassword: (
+      password: string,
+    ) => Effect.Effect<void, ClipboardPersistenceError>
   }
 >()("@clipboard-box/clipboard-workspace/ClipboardPersistence") {}
 
@@ -50,21 +61,32 @@ export const makeClipboardPersistenceLayer = (
       password: string | null,
     ) {
       return normalizeClipboardText(
-        yield* Effect.promise(() => ports.load(normalizeOptionalPassword(password))),
+        yield* Effect.tryPromise({
+          try: () => ports.load(normalizeOptionalPassword(password)),
+          catch: (cause) =>
+            new ClipboardPersistenceError({ operation: "load", cause }),
+        }),
       )
     }),
     save: Effect.fn("ClipboardPersistence.save")(function* (input) {
-      yield* Effect.promise(() =>
-        ports.save({
-          password: normalizeOptionalPassword(input.password),
-          text: normalizeClipboardText(input.text),
-        }),
-      )
+      yield* Effect.tryPromise({
+        try: () =>
+          ports.save({
+            password: normalizeOptionalPassword(input.password),
+            text: normalizeClipboardText(input.text),
+          }),
+        catch: (cause) =>
+          new ClipboardPersistenceError({ operation: "save", cause }),
+      })
     }),
     ensurePassword: Effect.fn("ClipboardPersistence.ensurePassword")(function* (
       password: string,
     ) {
-      yield* Effect.promise(() => ports.ensurePassword(normalizePassword(password)))
+      yield* Effect.tryPromise({
+        try: () => ports.ensurePassword(normalizePassword(password)),
+        catch: (cause) =>
+          new ClipboardPersistenceError({ operation: "ensurePassword", cause }),
+      })
     }),
   })
 

@@ -47,9 +47,13 @@ export const ClipboardBoxView = ({
               </div>
             </div>
             <div class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-              {controller.password
+              {controller.isLoaded
                 ? "Protected clipboard active."
-                : "Enter a password to enable editing."}
+                : controller.password
+                  ? controller.isQuerying
+                    ? "Loading clipboard..."
+                    : "Clipboard not loaded."
+                  : "Enter a password to enable editing."}
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -63,7 +67,7 @@ export const ClipboardBoxView = ({
               )}
               onMouseDown={(event) => event.preventDefault()}
               onClick={controller.togglePasswordInput}
-              disabled={controller.isSavingPassword}
+              disabled={controller.isSavingPassword || controller.saveLoading}
             >
               {controller.showPasswordInput ? (
                 <>
@@ -89,7 +93,12 @@ export const ClipboardBoxView = ({
               className={getIconButtonClass(controller.queryFeedback)}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => void controller.onQuery()}
-              disabled={!controller.password || controller.isQuerying}
+              disabled={
+                !controller.password ||
+                controller.isQuerying ||
+                controller.isSavingPassword ||
+                controller.saveLoading
+              }
               aria-label={controller.queryLabel}
               title={controller.queryLabel}
             >
@@ -108,7 +117,11 @@ export const ClipboardBoxView = ({
               })}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => void controller.onCopy()}
-              disabled={controller.isQuerying}
+              disabled={
+                !controller.isLoaded ||
+                controller.isQuerying ||
+                controller.isSavingPassword
+              }
               aria-label={controller.copyLabel}
               title={controller.copyLabel}
             >
@@ -127,7 +140,12 @@ export const ClipboardBoxView = ({
               className={getIconButtonClass(controller.saveFeedback)}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => void controller.onSave()}
-              disabled={!controller.password || controller.isQuerying}
+              disabled={
+                !controller.isLoaded ||
+                controller.isQuerying ||
+                controller.isSavingPassword ||
+                controller.saveLoading
+              }
               aria-label={controller.saveLabel}
               title={controller.saveLabel}
             >
@@ -141,35 +159,54 @@ export const ClipboardBoxView = ({
         </div>
 
         {controller.showPasswordInput && (
-          <div class="flex flex-col gap-3 border-b border-zinc-200 px-4 py-4 dark:border-zinc-800 sm:flex-row sm:items-center lg:px-6">
-            <Input
-              ref={controller.passwordInputRef}
-              type="password"
-              placeholder="Enter password"
-              value={controller.pendingPassword}
-              className="h-10 rounded-md border-zinc-300 bg-white text-sm shadow-none focus-visible:ring-zinc-400 dark:border-zinc-700 dark:bg-zinc-900"
-              onChange={(event) =>
-                controller.setPendingPassword(
-                  (event.target as HTMLInputElement).value,
-                )
-              }
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault()
-                  void controller.onSubmitPassword()
+          <div class="flex flex-col gap-2 border-b border-zinc-200 px-4 py-4 dark:border-zinc-800 lg:px-6">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Input
+                ref={controller.passwordInputRef}
+                type="password"
+                placeholder="Enter password"
+                value={controller.pendingPassword}
+                className="h-10 rounded-md border-zinc-300 bg-white text-sm shadow-none focus-visible:ring-zinc-400 dark:border-zinc-700 dark:bg-zinc-900"
+                onChange={(event) =>
+                  controller.setPendingPassword(
+                    (event.target as HTMLInputElement).value,
+                  )
                 }
-              }}
-              disabled={controller.isSavingPassword}
-            />
-            <Button
-              type="button"
-              className="h-10 rounded-md bg-zinc-900 px-4 text-sm text-white shadow-none hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => void controller.onSubmitPassword()}
-              disabled={controller.isSavingPassword}
-            >
-              {controller.isSavingPassword ? "Saving..." : "Enter"}
-            </Button>
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault()
+                    void controller.onSubmitPassword()
+                  }
+                }}
+                disabled={controller.isSavingPassword || controller.saveLoading}
+              />
+              <Button
+                type="button"
+                className="h-10 rounded-md bg-zinc-900 px-4 text-sm text-white shadow-none hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => void controller.onSubmitPassword()}
+                disabled={controller.isSavingPassword || controller.saveLoading}
+              >
+                {controller.isSavingPassword ? "Loading..." : "Enter"}
+              </Button>
+            </div>
+            {controller.passwordError && (
+              <div
+                role="alert"
+                class="text-sm text-red-700 dark:text-red-300"
+              >
+                {controller.passwordError}
+              </div>
+            )}
+          </div>
+        )}
+
+        {controller.errorMessage && (
+          <div
+            role="alert"
+            class="border-b border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300 lg:px-6"
+          >
+            {controller.errorMessage}
           </div>
         )}
 
@@ -181,16 +218,20 @@ export const ClipboardBoxView = ({
             id="focus"
             ref={controller.inputRef}
             placeholder={
-              controller.password
+              controller.isLoaded
                 ? "Type or paste text."
-                : "Enter a password to start typing."
+                : controller.password
+                  ? controller.isQuerying
+                    ? "Loading clipboard..."
+                    : ""
+                  : "Enter a password to start typing."
             }
             rows={4}
             class="min-h-[360px] flex-1 resize-none rounded-md border border-zinc-300 bg-white px-4 py-3 text-[15px] leading-6 text-zinc-900 outline-none transition-colors duration-150 focus:border-zinc-500 focus:ring-4 focus:ring-zinc-200 disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400 dark:focus:ring-zinc-800 dark:disabled:bg-zinc-950 dark:disabled:text-zinc-500 lg:min-h-0"
             value={controller.text}
-            disabled={!controller.password}
-            readOnly={controller.isQuerying}
-            aria-busy={controller.isQuerying}
+            disabled={!controller.isLoaded}
+            readOnly={controller.isQuerying || controller.isSavingPassword}
+            aria-busy={controller.isQuerying || controller.isSavingPassword}
             onInput={(event) =>
               controller.setText((event.target as HTMLTextAreaElement).value)
             }

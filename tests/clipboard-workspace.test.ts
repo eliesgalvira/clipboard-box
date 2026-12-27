@@ -2,11 +2,13 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
 
 import {
-  activatePassword,
+  ClipboardPersistenceError,
   copyClipboardText,
   EmptyPasswordError,
   loadClipboard,
+  makeClipboardPersistenceLayer,
   MAX_CLIPBOARD_LENGTH,
+  openClipboard,
   runClipboardWorkspace,
   saveClipboard,
   type ClipboardWorkspacePorts,
@@ -44,20 +46,20 @@ const makePorts = (): {
 }
 
 describe("clipboard workspace", () => {
-  it.effect("activates and loads password-backed clipboards", () =>
+  it.effect("opens and loads password-backed clipboards", () =>
     Effect.gen(function* () {
       const { ports, storage, ensured } = makePorts()
 
       storage.set("secret", "saved text")
 
-      const password = yield* Effect.promise(() =>
-        runClipboardWorkspace(ports, activatePassword(" secret ")),
+      const opened = yield* Effect.promise(() =>
+        runClipboardWorkspace(ports, openClipboard(" secret ")),
       )
       const latest = yield* Effect.promise(() =>
-        runClipboardWorkspace(ports, loadClipboard(password)),
+        runClipboardWorkspace(ports, loadClipboard(opened.password)),
       )
 
-      expect(password).toBe("secret")
+      expect(opened).toEqual({ password: "secret", text: "saved text" })
       expect(ensured).toEqual(["secret"])
       expect(latest).toBe("saved text")
     }),
@@ -69,7 +71,7 @@ describe("clipboard workspace", () => {
 
       const didReject = yield* Effect.promise(async () => {
         try {
-          await runClipboardWorkspace(ports, activatePassword("   "))
+          await runClipboardWorkspace(ports, openClipboard("   "))
           return false
         } catch (error) {
           expect(error).toBeInstanceOf(EmptyPasswordError)
@@ -102,6 +104,65 @@ describe("clipboard workspace", () => {
       expect(copied).toBe(true)
       expect(storage.get("secret")).toHaveLength(MAX_CLIPBOARD_LENGTH)
       expect(copies[0]).toHaveLength(MAX_CLIPBOARD_LENGTH)
+    }),
+  )
+
+  it.effect("opens a clipboard atomically without ensuring a row on load failure", () =>
+    Effect.gen(function* () {
+      const { ports, storage, ensured } = makePorts()
+      storage.set("beta", "beta original")
+
+      const opened = yield* openClipboard(" beta ").pipe(
+        Effect.provide(makeClipboardPersistenceLayer(ports)),
+      )
+      expect(opened).toEqual({ password: "beta", text: "beta original" })
+      expect(ensured).toEqual(["beta"])
+
+      const ensuredOnFailure: Array<string> = []
+      let loadAttempts = 0
+      const failingLoadPorts: ClipboardWorkspacePorts = {
+        ...ports,
+        load: async () => {
+          loadAttempts += 1
+          throw new Error("read failed")
+        },
+        ensurePassword: async (password) => {
+          ensuredOnFailure.push(password)
+        },
+      }
+
+      const loadError = yield* openClipboard("gamma").pipe(
+        Effect.flip,
+        Effect.provide(makeClipboardPersistenceLayer(failingLoadPorts)),
+      )
+      expect(loadError).toBeInstanceOf(ClipboardPersistenceError)
+      if (loadError instanceof ClipboardPersistenceError) {
+        expect(loadError.operation).toBe("load")
+      }
+      expect(loadAttempts).toBe(1)
+      expect(ensuredOnFailure).toEqual([])
+
+      const failingEnsurePorts: ClipboardWorkspacePorts = {
+        ...ports,
+        ensurePassword: async () => {
+          throw new Error("ensure failed")
+        },
+      }
+      const ensureError = yield* openClipboard("beta").pipe(
+        Effect.flip,
+        Effect.provide(makeClipboardPersistenceLayer(failingEnsurePorts)),
+      )
+      expect(ensureError).toBeInstanceOf(ClipboardPersistenceError)
+      if (ensureError instanceof ClipboardPersistenceError) {
+        expect(ensureError.operation).toBe("ensurePassword")
+      }
+
+      const emptyError = yield* openClipboard("   ").pipe(
+        Effect.flip,
+        Effect.provide(makeClipboardPersistenceLayer(failingLoadPorts)),
+      )
+      expect(emptyError).toBeInstanceOf(EmptyPasswordError)
+      expect(loadAttempts).toBe(1)
     }),
   )
 })

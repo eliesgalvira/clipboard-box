@@ -2,6 +2,7 @@ import { Effect, Layer } from "effect"
 
 import {
   ClipboardPersistence,
+  ClipboardPersistenceError,
   SystemClipboard,
   makeClipboardPersistenceLayer,
   makeSystemClipboardLayer,
@@ -13,20 +14,21 @@ import {
 export {
   MAX_CLIPBOARD_LENGTH,
   PASSWORD_STORAGE_KEY,
-  hasPassword,
   normalizeClipboardText,
   normalizeOptionalPassword,
   normalizePassword,
 } from "./model"
 export {
-  activatePassword,
   copyClipboardText,
   EmptyPasswordError,
   loadClipboard,
+  openClipboard,
   saveClipboard,
+  type LoadedClipboard,
 } from "./program"
 export {
   ClipboardPersistence,
+  ClipboardPersistenceError,
   SystemClipboard,
   makeClipboardPersistenceLayer,
   makeSystemClipboardLayer,
