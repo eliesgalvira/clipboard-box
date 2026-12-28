@@ -17,6 +17,3 @@ export const normalizeOptionalPassword = (
   const normalized = normalizePassword(value)
   return normalized.length > 0 ? normalized : null
 }
-
-export const hasPassword = (value: string | null): value is string =>
-  normalizeOptionalPassword(value) !== null

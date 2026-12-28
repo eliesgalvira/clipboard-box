@@ -38,16 +38,25 @@ export const ClipboardBoxApp = ({
   }, [])
 
   useEffect(() => {
-    if (controller.password && !controller.showPasswordInput) {
+    if (controller.isLoaded && !controller.showPasswordInput) {
       controller.inputRef.current?.focus()
     }
-  }, [controller.password, controller.showPasswordInput, controller.inputRef])
+  }, [
+    controller.isLoaded,
+    controller.password,
+    controller.showPasswordInput,
+    controller.inputRef,
+  ])
 
   useEffect(() => {
-    if (controller.showPasswordInput) {
+    if (controller.showPasswordInput && !controller.isSavingPassword) {
       controller.passwordInputRef.current?.focus()
     }
-  }, [controller.passwordInputRef, controller.showPasswordInput])
+  }, [
+    controller.passwordInputRef,
+    controller.showPasswordInput,
+    controller.isSavingPassword,
+  ])
 
   return <ClipboardBoxView controller={controller} />
 }

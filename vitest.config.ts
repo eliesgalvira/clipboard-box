@@ -10,11 +10,18 @@ const __dirname = path.dirname(__filename)
 export default defineConfig({
   plugins: [preact()],
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "src"),
-      react: path.resolve(__dirname, "node_modules/preact/compat"),
-      "react-dom": path.resolve(__dirname, "node_modules/preact/compat"),
-    },
+    alias: [
+      { find: "@", replacement: path.resolve(__dirname, "src") },
+      { find: /^react$/, replacement: "preact/compat" },
+      { find: /^react-dom$/, replacement: "preact/compat" },
+      {
+        find: /^lucide-react$/,
+        replacement: path.resolve(
+          __dirname,
+          "node_modules/lucide-react/dist/esm/lucide-react.js",
+        ),
+      },
+    ],
   },
   test: {
     environment: "jsdom",

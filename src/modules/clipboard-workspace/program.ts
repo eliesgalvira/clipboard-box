@@ -7,28 +7,34 @@ import {
 } from "./model"
 import { ClipboardPersistence, SystemClipboard } from "./services"
 
+export interface LoadedClipboard {
+  readonly password: string
+  readonly text: string
+}
+
 export class EmptyPasswordError extends Data.TaggedError(
   "EmptyPasswordError",
 )<{}> {}
-
-export const activatePassword = Effect.fn(
-  "ClipboardWorkspace.activatePassword",
-)(function* (rawPassword: string) {
-  const password = normalizePassword(rawPassword)
-
-  if (password.length === 0) {
-    return yield* new EmptyPasswordError()
-  }
-
-  const persistence = yield* ClipboardPersistence.asEffect()
-  yield* persistence.ensurePassword(password)
-  return password
-})
 
 export const loadClipboard = Effect.fn("ClipboardWorkspace.loadClipboard")(
   function* (password: string | null) {
     const persistence = yield* ClipboardPersistence.asEffect()
     return yield* persistence.load(normalizeOptionalPassword(password))
+  },
+)
+
+export const openClipboard = Effect.fn("ClipboardWorkspace.openClipboard")(
+  function* (rawPassword: string) {
+    const password = normalizePassword(rawPassword)
+
+    if (password.length === 0) {
+      return yield* new EmptyPasswordError()
+    }
+
+    const text = yield* loadClipboard(password)
+    const persistence = yield* ClipboardPersistence.asEffect()
+    yield* persistence.ensurePassword(password)
+    return { password, text } satisfies LoadedClipboard
   },
 )
 
